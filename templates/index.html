@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Risk Tracker - Jinja UI</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <main>
+    <h1>Risk Tracker (Jinja + JS)</h1>
+    <p class="muted">Simple workshop UI: server-rendered HTML + API calls.</p>
+
+    <section>
+      <h2>Auth</h2>
+      <label>Email</label>
+      <input id="email" type="email" />
+      <label>Password</label>
+      <input id="password" type="password" />
+      <div class="row">
+        <button id="registerBtn">Register</button>
+        <button id="loginBtn" class="secondary">Login</button>
+      </div>
+      <p id="authMsg" class="muted"></p>
+    </section>
+
+    <section>
+      <h2>Create Account</h2>
+      <label>Type</label>
+      <select id="accountType">
+        <option value="bank">bank</option>
+        <option value="investment">investment</option>
+        <option value="wallet">wallet</option>
+      </select>
+      <label>Initial Balance</label>
+      <input id="initialBalance" type="number" value="0" />
+      <button id="createAccountBtn">Create Account</button>
+    </section>
+
+    <section>
+      <h2>Add Transaction</h2>
+      <label>Account ID</label>
+      <input id="accountId" type="number" />
+      <label>Amount</label>
+      <input id="amount" type="number" />
+      <label>Type</label>
+      <select id="txType">
+        <option value="debit">debit</option>
+        <option value="credit">credit</option>
+      </select>
+      <label>Category</label>
+      <input id="category" value="food" />
+      <label>Description</label>
+      <input id="description" />
+      <button id="addTxBtn">Add Transaction</button>
+    </section>
+
+    <section>
+      <h2>Quick Data</h2>
+      <div class="row">
+        <button id="loadAccountsBtn" class="secondary">Load Accounts</button>
+        <button id="loadDashboardBtn" class="secondary">Load Dashboard</button>
+      </div>
+      <pre id="output"></pre>
+    </section>
+  </main>
+
+  <script>
+    const API_BASE = window.location.origin;
+    const TOKEN_KEY = "access_token";
+    const out = document.getElementById("output");
+    const authMsg = document.getElementById("authMsg");
+
+    function getToken() {
+      return localStorage.getItem(TOKEN_KEY);
+    }
+
+    function setToken(token) {
+      localStorage.setItem(TOKEN_KEY, token);
+    }
+
+    async function request(path, { method = "GET", body, auth = true } = {}) {
+      const headers = { "Content-Type": "application/json" };
+      if (auth && getToken()) headers["Authorization"] = `Bearer ${getToken()}`;
+
+      const res = await fetch(`${API_BASE}${path}`, {
+        method,
+        headers,
+        body: body ? JSON.stringify(body) : undefined
+      });
+
+      const txt = await res.text();
+      const data = txt ? JSON.parse(txt) : null;
+      if (!res.ok) throw new Error(data?.detail || `HTTP ${res.status}`);
+      return data;
+    }
+
+    function show(data) {
+      out.textContent = JSON.stringify(data, null, 2);
+    }
+
+    document.getElementById("registerBtn").onclick = async () => {
+      try {
+        const email = document.getElementById("email").value;
+        const password = document.getElementById("password").value;
+        const data = await request("/auth/register", { method: "POST", body: { email, password }, auth: false });
+        authMsg.textContent = "Registered. Now login.";
+        show(data);
+      } catch (e) {
+        authMsg.textContent = e.message;
+      }
+    };
+
+    document.getElementById("loginBtn").onclick = async () => {
+      try {
+        const email = document.getElementById("email").value;
+        const password = document.getElementById("password").value;
+        const data = await request("/auth/login", { method: "POST", body: { email, password }, auth: false });
+        setToken(data.access_token);
+        authMsg.textContent = "Login successful.";
+        show(data);
+      } catch (e) {
+        authMsg.textContent = e.message;
+      }
+    };
+
+    document.getElementById("createAccountBtn").onclick = async () => {
+      try {
+        const account_type = document.getElementById("accountType").value;
+        const initial_balance = Number(document.getElementById("initialBalance").value || 0);
+        const data = await request("/accounts", { method: "POST", body: { account_type, initial_balance } });
+        show(data);
+      } catch (e) {
+        show({ error: e.message });
+      }
+    };
+
+    document.getElementById("addTxBtn").onclick = async () => {
+      try {
+        const body = {
+          account_id: Number(document.getElementById("accountId").value),
+          amount: Number(document.getElementById("amount").value),
+          type: document.getElementById("txType").value,
+          category: document.getElementById("category").value,
+          description: document.getElementById("description").value || null
+        };
+        const data = await request("/transactions", { method: "POST", body });
+        show(data);
+      } catch (e) {
+        show({ error: e.message });
+      }
+    };
+
+    document.getElementById("loadAccountsBtn").onclick = async () => {
+      try {
+        show(await request("/accounts"));
+      } catch (e) {
+        show({ error: e.message });
+      }
+    };
+
+    document.getElementById("loadDashboardBtn").onclick = async () => {
+      try {
+        show(await request("/analytics/dashboard"));
+      } catch (e) {
+        show({ error: e.message });
+      }
+    };
+  </script>
+</body>
+</html>
